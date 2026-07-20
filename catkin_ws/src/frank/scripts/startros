@@ -1,0 +1,11 @@
+roscore &
+sleep 15
+roslaunch microstrain_inertial_driver microstrain.launch &
+sleep 15
+./frankarduinodata.py &
+sleep 20
+if [[ $? -ne 0 ]]; then
+	./frankarduinodata.py &
+	echo "arduino failed"
+	sleep 20
+fi

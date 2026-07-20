@@ -1,0 +1,19 @@
+<launch>
+  <!-- Topic names: adjust to match your ublox_gps and microstrain driver configs -->
+  <arg name="gnss_velocity_topic" default="/ublox/fix_velocity" />
+  <arg name="imu_topic" default="/imu/data" />
+  <arg name="arduino_topic" default="/RecieverInput/Encoders" />
+  <arg name="output_topic" default="/gnss_imu/signal_list" />
+  <arg name="sync_queue_size" default="10" />
+  <arg name="sync_slop_sec" default="0.05" />
+
+  <node pkg="your_package_name" type="gnss_imu_signal_list_node.py"
+        name="gnss_imu_signal_list_node" output="screen">
+    <param name="gnss_velocity_topic" value="$(arg gnss_velocity_topic)" />
+    <param name="imu_topic" value="$(arg imu_topic)" />
+    <param name="arduino_topic" value="$(arg arduino_topic)" />
+    <param name="output_topic" value="$(arg output_topic)" />
+    <param name="sync_queue_size" value="$(arg sync_queue_size)" />
+    <param name="sync_slop_sec" value="$(arg sync_slop_sec)" />
+  </node>
+</launch>

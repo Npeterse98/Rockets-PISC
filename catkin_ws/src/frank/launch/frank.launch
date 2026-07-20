@@ -1,0 +1,5 @@
+<launch>
+	<node pkg="frank" type="frankarduinodata.py" name="arduino_bridge" output="screen"></node>
+	<node pkg="frank" type="YawRatePublisher.py" name="YawRate_node" output="screen"></node>
+	<include file="$(find microstrain_inertial_driver)/launch/microstrain.launch"/>
+</launch>
