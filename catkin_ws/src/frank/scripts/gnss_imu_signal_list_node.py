@@ -54,6 +54,7 @@ import message_filters
 from sensor_msgs.msg import Imu
 from geometry_msgs.msg import TwistWithCovarianceStamped
 from std_msgs.msg import Float64MultiArray, String
+from EKFfcn import EKFfcn
 
 # Human-readable names for each output element, in order.
 SIGNAL_LABELS = [
@@ -78,6 +79,7 @@ class GnssImuSignalListNode(object):
         imu_topic = rospy.get_param("~imu_topic", "/imu/data")
         arduino_topic = rospy.get_param("~arduino_topic", "/RecieverInput/Encoders")
         output_topic = rospy.get_param("~output_topic", "/gnss_imu/signal_list")
+        ekf_output_topic = rospy.get_param("~ekf_output_topic", "/ekf_output")
         queue_size = rospy.get_param("~sync_queue_size", 10)
         slop = rospy.get_param("~sync_slop_sec", 0.05)  # max allowed time diff between msgs
 
@@ -85,9 +87,12 @@ class GnssImuSignalListNode(object):
         # part of the time-synced GNSS/IMU pair; just cache the newest one).
         self.latest_steer = float("nan")
         self._warned_no_steer = False
+        
+        self.EKF = EKFfcn()
 
         # --- Publisher ---
         self.pub = rospy.Publisher(output_topic, Float64MultiArray, queue_size=10)
+        self.ekf_pub = rospy.Publisher(ekf_output_topic, Float64MultiArray, queue_size=10)
 
         # --- Arduino subscriber (plain, asynchronous) ---
         rospy.Subscriber(arduino_topic, String, self.arduino_callback)
@@ -159,8 +164,13 @@ class GnssImuSignalListNode(object):
 
         msg = Float64MultiArray()
         msg.data = signals
+        
+        output = self.EKF.ekf_step(vx,vy,w.z,ax,cov[0],cov[7],self.latest_steer)
+        ekf_msg = Float64MultiArray()
+        ekf_msg.data = output[1].tolist()
 
         self.pub.publish(msg)
+        self.ekf_pub.publish(ekf_msg)
 
 
 def main():
