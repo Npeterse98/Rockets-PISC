@@ -7,7 +7,7 @@
   <arg name="sync_queue_size" default="10" />
   <arg name="sync_slop_sec" default="0.05" />
 
-  <node pkg="your_package_name" type="gnss_imu_signal_list_node.py"
+  <node pkg="frank" type="gnss_imu_signal_list_node.py"
         name="gnss_imu_signal_list_node" output="screen">
     <param name="gnss_velocity_topic" value="$(arg gnss_velocity_topic)" />
     <param name="imu_topic" value="$(arg imu_topic)" />

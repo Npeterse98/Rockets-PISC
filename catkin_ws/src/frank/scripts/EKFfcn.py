@@ -1,19 +1,4 @@
-"""
-EKF Vehicle State Estimator — Python implementation for Simulink "Python Code" block.
-
-Converted from:
-  EKFfcn.m               — main EKF filter
-  DiscreteStateEstimator.m — state equations & Jacobian (LittleF / BigF)
-
-State vector  X = [Vy, Vx, r, Psi, Ax, Rbias, Abias]   (7 x 1)
-Measurement   z = [VYmeas, VXmeas, rmeas, Axmeas]        (4 x 1)
-
-MODERNIZATION:
-- Uses SymPy to symbolically compute process Jacobian (BigF) and measurement Jacobian (Hk).
-- Eliminates manual derivative code (`_dmagic_dalpha`) entirely.
-- Uses `sp.lambdify` with the NumPy backend for zero-overhead execution during timesteps.
-"""
-
+#!/usr/bin/env python3
 import numpy as np
 import sympy as sp
 
@@ -36,7 +21,7 @@ class EKFfcn:
     _E  = 1.0
     _Iz = 1.0
     _Mv = 15.7
-    _Ts = 0.001
+    _Ts = 0.02
     
     # ---------------------------------------------------------------------------
     # SymPy Symbolic Generation (Executed ONCE at module import/initialization)
@@ -106,7 +91,6 @@ class EKFfcn:
     # Helper: Pacejka magic formula (Numeric version for _little_f)
     # ---------------------------------------------------------------------------
     def _magic(self, alpha, B, C, D, E):
-        """D * sin(C * atan(B*alpha - E*(B*alpha - atan(B*alpha))))"""
         Ba  = B * alpha
         return D * np.sin(C * np.arctan(Ba - E * (Ba - np.arctan(Ba))))
 
@@ -116,9 +100,7 @@ class EKFfcn:
     # ---------------------------------------------------------------------------
     def _little_f(self, Vypri, Vxpri, rpri, Psipri, Axpri, Rbiaspri, Abiaspri, delta,
                 a=_a, b=_b, B=_B, C=_C, D=_D, E=_E, Iz=_Iz, Mv=_Mv, Ts=_Ts):
-        """
-        Returns fk = [Vy, Vx, r, Psi, Ax, Rbias, Abias]  (7-element 1-D array)
-        """
+
         AlphaF = delta - np.arctan((-Vypri + a * (-rpri + Rbiaspri)) / Vxpri)
         AlphaR =       - np.arctan((-Vypri - b * (-rpri + Rbiaspri)) / Vxpri)
 
@@ -141,9 +123,7 @@ class EKFfcn:
     # ---------------------------------------------------------------------------
     def _big_f(self, Vypri, Vxpri, rpri, Psipri, Axpri, Rbiaspri, Abiaspri, delta,
             a=_a, b=_b, B=_B, C=_C, D=_D, E=_E, Iz=_Iz, Mv=_Mv, Ts=_Ts):
-        """
-        Returns Fk  (7 x 7 numpy array) — Jacobian of _little_f w.r.t. X_prior.
-        """
+        
         Fk = self._jacobian_Fk_lam(
             Vypri, Vxpri, rpri, Psipri, Axpri, Rbiaspri, Abiaspri, delta,
             a, b, B, C, D, E, Iz, Mv, Ts
@@ -156,23 +136,7 @@ class EKFfcn:
     # ---------------------------------------------------------------------------
     def ekf_step(self, VYmeas, VXmeas, rmeas, Axmeas,
                 Xcov, Ycov, SA):
-        """Extended Kalman Filter step.
-        
-        VXmeas -- X-axis velocity measurement
-        
-        VYmeas -- Y-axis velocity measurement
-        
-        rmeas  -- Yaw rate measurement
-        
-        Axmeas -- X-axis acceleration measurement
-        
-        Xcov -- X-axis velocity covariance measurement
-        
-        Ycov -- Y-axis velocity covariance measurement
-        
-        SA -- steering angle
-        """
-        
+
         delta = float(SA)
 
         rvar  = 0.01

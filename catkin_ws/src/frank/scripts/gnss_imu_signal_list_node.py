@@ -9,14 +9,17 @@ Subscribes to:
   - Angular velocity + X acceleration from a Microstrain IMU
     (published by the `microstrain_inertial_driver` as sensor_msgs/Imu,
      default topic: /imu/data)
-  - The "newSteer*.0031415" steering-encoder signal from Frank_gas_CRC_auto.ino,
-    forwarded over serial and republished as std_msgs/String by frankarduinodata.py
+  - The steer-angle signal from Frank_gas_CRC_auto.ino, forwarded over serial
+    and republished as std_msgs/String by frankarduinodata.py
     (default topic: /RecieverInput/Encoders)
 
-    That Arduino line is a single space-separated string:
-      millis  rc_steer  rc_throttle  omega1  omega2  (newSteer*.0031415)  \
+    As of the current .ino, the Arduino line is a single space-separated string:
+      millis  steer_angle  rc_throttle  omega1  omega2  \
       newLeft  newRight  deltaT  deltaT  countthr
-    i.e. the steer value we want is field index 5 (0-indexed).
+    i.e. the steer value we want is field index 1 (0-indexed).
+
+    NOTE: this is a derived steer angle in radians (computed on-device via a
+    four-bar-linkage inverse-kinematics expression), not a raw encoder count.
 
 Publishes:
   - std_msgs/Float64MultiArray on ~output_topic (default: /gnss_imu/signal_list)
@@ -38,19 +41,27 @@ Publishes:
       [13] wy              IMU angular velocity, y (rad/s)
       [14] wz              IMU angular velocity, z (rad/s)
       [15] ax              IMU linear acceleration, x (m/s^2)
-      [16] steer           newSteer*.0031415 from the Arduino encoder
+      [16] steer_angle     computed steer angle (rad) from the Arduino linkage solve
 
-GNSS and IMU messages arrive at different rates but both carry a Header,
-so an approximate-time synchronizer pairs them up. The Arduino string has
-no Header/timestamp, so it's handled with a plain subscriber that just
-caches the most recently parsed steer value; that cached value is folded
-into each synced GNSS+IMU publish.
+--- On synchronization ---
+This node does NOT use header.stamp-based synchronization (e.g.
+message_filters.ApproximateTimeSynchronizer). On this system the ublox_gps
+driver and the Microstrain IMU driver stamp their messages from different
+clock domains that sit on the order of 100+ seconds apart, so header.stamp
+values are not comparable between the two topics and can never be reliably
+paired by timestamp.
+
+Instead, each source is subscribed to independently and just caches its
+most recent message. A fixed-rate rospy.Timer wakes up periodically and
+publishes whatever the latest cached values are from all three sources.
+This trades exact timestamp alignment for robustness: the published list
+always reflects the freshest available data from each sensor, regardless
+of clock-domain differences between drivers.
 """
 
 import math
 
 import rospy
-import message_filters
 from sensor_msgs.msg import Imu
 from geometry_msgs.msg import TwistWithCovarianceStamped
 from std_msgs.msg import Float64MultiArray, String
@@ -64,12 +75,12 @@ SIGNAL_LABELS = [
     "cov_vz_vx", "cov_vz_vy", "cov_vz_vz",
     "wx", "wy", "wz",
     "ax",
-    "steer",
+    "steer_angle",
 ]
 
-# Index of the "newSteer*.0031415" field within the space-separated
+# Index of the computed steer-angle field within the space-separated
 # Arduino line (see Frank_gas_CRC_auto.ino's Serial.print sequence).
-STEER_FIELD_INDEX = 5
+STEER_FIELD_INDEX = 1
 
 
 class GnssImuSignalListNode(object):
@@ -80,37 +91,54 @@ class GnssImuSignalListNode(object):
         arduino_topic = rospy.get_param("~arduino_topic", "/RecieverInput/Encoders")
         output_topic = rospy.get_param("~output_topic", "/gnss_imu/signal_list")
         ekf_output_topic = rospy.get_param("~ekf_output_topic", "/ekf_output")
-        queue_size = rospy.get_param("~sync_queue_size", 10)
-        slop = rospy.get_param("~sync_slop_sec", 0.05)  # max allowed time diff between msgs
+        publish_rate_hz = rospy.get_param("~publish_rate_hz", 50.0)
+        stale_data_timeout_sec = rospy.get_param("~stale_data_timeout_sec", 1.0)
 
-        # Latest parsed steer value from the Arduino (no header, so it isn't
-        # part of the time-synced GNSS/IMU pair; just cache the newest one).
+        # Cached latest raw messages / values, and when each was received
+        # (using rospy.Time.now() -- i.e. this node's own arrival time, not
+        # the possibly-mismatched header.stamp from the source driver).
+        self.latest_gnss = None
+        self.latest_gnss_recv_time = None
+        self.latest_imu = None
+        self.latest_imu_recv_time = None
         self.latest_steer = float("nan")
+        self.latest_steer_recv_time = None
+
+        self._warned_no_gnss = False
+        self._warned_no_imu = False
         self._warned_no_steer = False
-        
+
         self.EKF = EKFfcn()
+
+        self.stale_data_timeout = rospy.Duration(stale_data_timeout_sec)
 
         # --- Publisher ---
         self.pub = rospy.Publisher(output_topic, Float64MultiArray, queue_size=10)
         self.ekf_pub = rospy.Publisher(ekf_output_topic, Float64MultiArray, queue_size=10)
 
-        # --- Arduino subscriber (plain, asynchronous) ---
+        # --- Subscribers (plain, asynchronous -- each just caches latest) ---
+        rospy.Subscriber(gnss_vel_topic, TwistWithCovarianceStamped, self.gnss_callback)
+        rospy.Subscriber(imu_topic, Imu, self.imu_callback)
         rospy.Subscriber(arduino_topic, String, self.arduino_callback)
 
-        # --- Subscribers (message_filters for time sync) ---
-        gnss_sub = message_filters.Subscriber(gnss_vel_topic, TwistWithCovarianceStamped)
-        imu_sub = message_filters.Subscriber(imu_topic, Imu)
-
-        self.sync = message_filters.ApproximateTimeSynchronizer(
-            [gnss_sub, imu_sub], queue_size=queue_size, slop=slop
+        # --- Fixed-rate publish timer ---
+        self.timer = rospy.Timer(
+            rospy.Duration(1.0 / publish_rate_hz), self.timer_callback
         )
-        self.sync.registerCallback(self.synced_callback)
 
         rospy.loginfo(
-            "gnss_imu_signal_list_node: syncing '%s' (GNSS velocity) with '%s' (IMU), "
-            "caching steer from '%s', publishing to '%s'",
-            gnss_vel_topic, imu_topic, arduino_topic, output_topic
+            "gnss_imu_signal_list_node: caching '%s' (GNSS velocity), '%s' (IMU), "
+            "'%s' (Arduino steer), publishing latest values to '%s' at %.1f Hz",
+            gnss_vel_topic, imu_topic, arduino_topic, output_topic, publish_rate_hz
         )
+
+    def gnss_callback(self, msg):
+        self.latest_gnss = msg
+        self.latest_gnss_recv_time = rospy.Time.now()
+
+    def imu_callback(self, msg):
+        self.latest_imu = msg
+        self.latest_imu_recv_time = rospy.Time.now()
 
     def arduino_callback(self, msg):
         fields = msg.data.split()
@@ -124,6 +152,7 @@ class GnssImuSignalListNode(object):
             return
         try:
             self.latest_steer = float(fields[STEER_FIELD_INDEX])
+            self.latest_steer_recv_time = rospy.Time.now()
         except ValueError:
             rospy.logwarn_throttle(
                 5.0,
@@ -131,27 +160,59 @@ class GnssImuSignalListNode(object):
                 fields[STEER_FIELD_INDEX]
             )
 
-    def synced_callback(self, gnss_msg, imu_msg):
+    def _is_stale(self, recv_time):
+        return (
+            recv_time is None
+            or (rospy.Time.now() - recv_time) > self.stale_data_timeout
+        )
+
+    def timer_callback(self, event):
+        if self.latest_gnss is None:
+            if not self._warned_no_gnss:
+                rospy.logwarn(
+                    "gnss_imu_signal_list_node: no GNSS velocity data received yet; "
+                    "waiting before first publish."
+                )
+                self._warned_no_gnss = True
+            return
+
+        if self.latest_imu is None:
+            if not self._warned_no_imu:
+                rospy.logwarn(
+                    "gnss_imu_signal_list_node: no IMU data received yet; "
+                    "waiting before first publish."
+                )
+                self._warned_no_imu = True
+            return
+
+        if self._is_stale(self.latest_gnss_recv_time):
+            rospy.logwarn_throttle(
+                5.0, "gnss_imu_signal_list_node: GNSS velocity data is stale (> %.1fs old)",
+                self.stale_data_timeout.to_sec()
+            )
+        if self._is_stale(self.latest_imu_recv_time):
+            rospy.logwarn_throttle(
+                5.0, "gnss_imu_signal_list_node: IMU data is stale (> %.1fs old)",
+                self.stale_data_timeout.to_sec()
+            )
+
         # Linear velocity from GNSS
-        v = gnss_msg.twist.twist.linear
+        v = self.latest_gnss.twist.twist.linear
         vx, vy, vz = v.x, v.y, v.z
 
-        # Linear-velocity covariance: TwistWithCovariance.covariance is a 36-element
-        # row-major 6x6 matrix ordered [vx,vy,vz,wx,wy,wz]. We only want the top-left
-        # 3x3 block, which is the linear-velocity covariance.
-        cov = gnss_msg.twist.covariance
+        # Linear-velocity covariance: top-left 3x3 block of the 36-element
+        # row-major 6x6 matrix ordered [vx,vy,vz,wx,wy,wz].
+        cov = self.latest_gnss.twist.covariance
         cov_block = [
-            cov[0], cov[1], cov[2],   # row 0: cov(vx,vx) cov(vx,vy) cov(vx,vz)
-            cov[6], cov[7], cov[8],   # row 1: cov(vy,vx) cov(vy,vy) cov(vy,vz)
-            cov[12], cov[13], cov[14],  # row 2: cov(vz,vx) cov(vz,vy) cov(vz,vz)
+            cov[0], cov[1], cov[2],
+            cov[6], cov[7], cov[8],
+            cov[12], cov[13], cov[14],
         ]
 
-        # Angular velocity from IMU
-        w = imu_msg.angular_velocity
+        # Angular velocity + X acceleration from IMU
+        w = self.latest_imu.angular_velocity
         wx, wy, wz = w.x, w.y, w.z
-
-        # X acceleration from IMU
-        ax = imu_msg.linear_acceleration.x
+        ax = self.latest_imu.linear_acceleration.x
 
         if math.isnan(self.latest_steer) and not self._warned_no_steer:
             rospy.logwarn(
@@ -164,8 +225,9 @@ class GnssImuSignalListNode(object):
 
         msg = Float64MultiArray()
         msg.data = signals
-        
-        output = self.EKF.ekf_step(vx,vy,w.z,ax,cov[0],cov[7],self.latest_steer)
+
+        output = self.EKF.ekf_step(vx, vy, w.z, ax, cov[0], cov[7], self.latest_steer)
+
         ekf_msg = Float64MultiArray()
         ekf_msg.data = output[1].tolist()
 
