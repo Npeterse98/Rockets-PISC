@@ -101,7 +101,7 @@ class GnssImuSignalListNode(object):
         self.latest_gnss_recv_time = None
         self.latest_imu = None
         self.latest_imu_recv_time = None
-        self.latest_steer = float("nan")
+        self.latest_steer = 1e-6
         self.latest_steer_recv_time = None
 
         self._warned_no_gnss = False
