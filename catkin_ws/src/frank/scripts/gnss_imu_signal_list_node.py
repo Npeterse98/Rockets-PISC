@@ -101,7 +101,7 @@ class GnssImuSignalListNode(object):
         self.latest_gnss_recv_time = None
         self.latest_imu = None
         self.latest_imu_recv_time = None
-        self.latest_steer = float("nan")
+        self.latest_steer = 1e-6
         self.latest_steer_recv_time = None
 
         self._warned_no_gnss = False
@@ -226,7 +226,7 @@ class GnssImuSignalListNode(object):
         msg = Float64MultiArray()
         msg.data = signals
 
-        output = self.EKF.ekf_step(vx, vy, w.z, ax, cov[0], cov[7], self.latest_steer)
+        output = self.EKF.ekf_step(vy, vx, w.z, ax, cov[0], cov[7], self.latest_steer)
 
         ekf_msg = Float64MultiArray()
         ekf_msg.data = output[1].tolist()

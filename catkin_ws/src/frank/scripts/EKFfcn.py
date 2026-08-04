@@ -40,15 +40,15 @@ class EKFfcn:
         return D * sp.sin(C * sp.atan(Ba - E * (Ba - sp.atan(Ba))))
 
     # Slip angles (including the Rbias fix)
-    AlphaF_s = delta_s - sp.atan((-Vy_s + a_s * (-r_s + Rbias_s)) / Vx_s)
-    AlphaR_s = - sp.atan((-Vy_s - b_s * (-r_s + Rbias_s)) / Vx_s)
+    AlphaF_s = delta_s - sp.atan((Vy_s + a_s * (r_s - Rbias_s)) / Vx_s)
+    AlphaR_s = - sp.atan((Vy_s - b_s * (r_s - Rbias_s)) / Vx_s)
 
     Ff_s = _magic_sym(AlphaF_s, B_s, C_s, D_s, E_s)
     Fr_s = _magic_sym(AlphaR_s, B_s, C_s, D_s, E_s)
 
     # Non-linear state transition equations f(x)
-    Vy_next  = Vy_s  + ((Fr_s + Ff_s * sp.cos(delta_s)) / Mv_s - Vx_s * r_s) * Ts_s
-    Vx_next  = Vx_s  + ((Ax_s + Abias_s) - Vy_s * r_s) * Ts_s
+    Vy_next  = Vy_s  + ((Fr_s + Ff_s * sp.cos(delta_s)) / Mv_s + Vx_s * r_s) * Ts_s
+    Vx_next  = Vx_s  + ((Ax_s + Abias_s) + Vy_s * r_s) * Ts_s
     r_next   = r_s   + ((Ff_s * sp.cos(delta_s) * a_s - Fr_s * b_s) * Ts_s) / Iz_s
     Psi_next = Psi_s + r_s * Ts_s
     Ax_next  = Ax_s  + Abias_s
@@ -101,14 +101,14 @@ class EKFfcn:
     def _little_f(self, Vypri, Vxpri, rpri, Psipri, Axpri, Rbiaspri, Abiaspri, delta,
                 a=_a, b=_b, B=_B, C=_C, D=_D, E=_E, Iz=_Iz, Mv=_Mv, Ts=_Ts):
 
-        AlphaF = delta - np.arctan((-Vypri + a * (-rpri + Rbiaspri)) / Vxpri)
-        AlphaR =       - np.arctan((-Vypri - b * (-rpri + Rbiaspri)) / Vxpri)
+        AlphaF = delta - np.arctan((Vypri + a * (rpri - Rbiaspri)) / Vxpri)
+        AlphaR =       - np.arctan((Vypri - b * (rpri - Rbiaspri)) / Vxpri)
 
         Ff = self._magic(AlphaF, B, C, D, E)
         Fr = self._magic(AlphaR, B, C, D, E)
 
-        Vy    = Vypri  + ((Fr + Ff * np.cos(delta)) / Mv - Vxpri * rpri) * Ts
-        Vx    = Vxpri  + ((Axpri + Abiaspri) - Vypri * rpri) * Ts
+        Vy    = Vypri  + ((Fr + Ff * np.cos(delta)) / Mv + Vxpri * rpri) * Ts
+        Vx    = Vxpri  + ((Axpri + Abiaspri) + Vypri * rpri) * Ts
         r     = rpri   + ((Ff * np.cos(delta) * a - Fr * b) * Ts) / Iz   
         Psi   = Psipri + rpri * Ts                                         
         Ax    = Axpri  + Abiaspri
