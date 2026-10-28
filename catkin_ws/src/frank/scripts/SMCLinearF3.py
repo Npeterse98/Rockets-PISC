@@ -89,7 +89,7 @@ b = 0.24
 Mv = 15.7
 Iv = 1
 Iw = .00125
-Ct = 600
+Ct = 1300
 Tw = .4191
 
 
@@ -114,7 +114,7 @@ class SMCLinearNode(object):
         self.pub = rospy.Publisher(output_topic, Float64, queue_size=10)
 
         # --- Serial link to the Arduino Due (USB, 460800 baud) ---
-        self.serial_port = rospy.get_param("~serial_port", "/dev/arduino_bridge")
+        self.serial_port = rospy.get_param("~serial_port", "/dev/ttyACM0")
         self.serial_baud = rospy.get_param("~serial_baud", 460800)
         self.ser = None
         self._open_serial()
@@ -157,7 +157,7 @@ class SMCLinearNode(object):
             return
 
         ydot = msg.data[EKF_VY]
-        xdot = -msg.data[EKF_VX]
+        xdot = msg.data[EKF_VX]
         psidot = msg.data[EKF_R]
         psipos = msg.data[EKF_PSI]
 
@@ -245,7 +245,7 @@ class SMCLinearNode(object):
     def compute_smc(self, psipos, psidot, ydot, xdot):
         """Sliding-mode control law -- identical math to the original
         UDP-based SMCLinear.py, just refactored into a method."""
-        X = np.array([[psipos],
+        X = np.array([[psipos+psidot*0.2],
                       [psidot]])
         Xref = np.array([[self.psiref],
                          [self.psidotref]])
@@ -259,34 +259,34 @@ class SMCLinearNode(object):
 
         gxD = np.array([[0],
                         [(Ct * a) / Iv]])
-        C = np.array([[10],
+        C = np.array([[60],
                       [1]])
         SDii = np.dot(C.T, (Xref - X))
         SDi = SDii[0]
         SD = SDi[0]
 
-        hsxD = 35 * math.tanh(SD / .005)
+        hsxD = 65 * math.tanh(SD / .005)
 
         uDii = (1 / (np.dot(C.T, gxD))) * (-np.dot(C.T, fx) + hsxD)
         uDi = uDii[0]
         uD = uDi[0]
 
-        if uD > 3:
+        if uD > 0.5:
             if xdot > 1:
-                uD = 3
+                uD = 1146
             else:
-                uD = 0
-        elif uD < -3:
+                uD = 1477
+        elif uD < -0.5:
             if xdot > 1:
-                uD = -3
+                uD = 1853
             else:
-                uD = 0
+                uD = 1477
         else:
             if xdot > 1:
-                uD = uD
+                uD = -752*(uD)+1477
             else:
-                uD = 0
-        uD = .20
+                uD = 1477
+
         return uD
 
 

@@ -1,0 +1,18 @@
+#!/bin/bash
+
+cleanup() {
+    echo "Stopping all processes..."
+    kill $(jobs -p) 2>/dev/null
+}
+
+trap cleanup SIGINT SIGTERM EXIT
+
+python3 frankarduinodata.py &
+sleep 10
+python3 gnss_imu_signal_list_node.py &
+sleep 10
+python3 imu_yaw_node.py &
+sleep 10
+#python3 SMCLinearF4_TV.py &
+sleep 10
+wait

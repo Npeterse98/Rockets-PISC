@@ -17,7 +17,7 @@ def talker():
 			except: 
 				rate.sleep()
 if __name__ == '__main__':
-    ser = serial.Serial('/dev/arduino_bridge', 460800, timeout=1)
+    ser = serial.Serial('/dev/ttyACM0', 460800, timeout=1)
     ser.reset_input_buffer()
     try:
         talker()
