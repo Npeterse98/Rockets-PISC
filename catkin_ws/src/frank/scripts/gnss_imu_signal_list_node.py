@@ -2,61 +2,7 @@
 """
 gnss_imu_signal_list_node.py
 
-Subscribes to:
-  - GNSS linear velocity + covariance from a u-blox C099-F9P
-    (published by the `ublox_gps` driver as geometry_msgs/TwistWithCovarianceStamped,
-     default topic: /ublox/fix_velocity)
-  - Angular velocity + X acceleration from a Microstrain IMU
-    (published by the `microstrain_inertial_driver` as sensor_msgs/Imu,
-     default topic: /imu/data)
-  - The steer-angle signal from Frank_gas_CRC_auto.ino, forwarded over serial
-    and republished as std_msgs/String by frankarduinodata.py
-    (default topic: /RecieverInput/Encoders)
 
-    As of the current .ino, the Arduino line is a single space-separated string:
-      millis  steer_angle  rc_throttle  omega1  omega2  \
-      newLeft  newRight  deltaT  deltaT  countthr
-    i.e. the steer value we want is field index 1 (0-indexed).
-
-    NOTE: this is a derived steer angle in radians (computed on-device via a
-    four-bar-linkage inverse-kinematics expression), not a raw encoder count.
-
-Publishes:
-  - std_msgs/Float64MultiArray on ~output_topic (default: /gnss_imu/signal_list)
-
-    Output list layout (17 elements):
-      [0]  vx              GNSS linear velocity, x (m/s)
-      [1]  vy              GNSS linear velocity, y (m/s)
-      [2]  vz              GNSS linear velocity, z (m/s)
-      [3]  cov_vx_vx       linear velocity covariance block (3x3, row-major)
-      [4]  cov_vx_vy
-      [5]  cov_vx_vz
-      [6]  cov_vy_vx
-      [7]  cov_vy_vy
-      [8]  cov_vy_vz
-      [9]  cov_vz_vx
-      [10] cov_vz_vy
-      [11] cov_vz_vz
-      [12] wx              IMU angular velocity, x (rad/s)
-      [13] wy              IMU angular velocity, y (rad/s)
-      [14] wz              IMU angular velocity, z (rad/s)
-      [15] ax              IMU linear acceleration, x (m/s^2)
-      [16] steer_angle     computed steer angle (rad) from the Arduino linkage solve
-
---- On synchronization ---
-This node does NOT use header.stamp-based synchronization (e.g.
-message_filters.ApproximateTimeSynchronizer). On this system the ublox_gps
-driver and the Microstrain IMU driver stamp their messages from different
-clock domains that sit on the order of 100+ seconds apart, so header.stamp
-values are not comparable between the two topics and can never be reliably
-paired by timestamp.
-
-Instead, each source is subscribed to independently and just caches its
-most recent message. A fixed-rate rospy.Timer wakes up periodically and
-publishes whatever the latest cached values are from all three sources.
-This trades exact timestamp alignment for robustness: the published list
-always reflects the freshest available data from each sensor, regardless
-of clock-domain differences between drivers.
 """
 
 import math
