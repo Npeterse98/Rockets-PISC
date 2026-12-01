@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 import numpy as np
 import sympy as sp
-
+"""
+This node carries out all state estimation logic using an extended Kalman filter (EKF). State estimates are formulated
+from a dynamic bicycle vehicle handling model with a preset nonlinear Pacejka tire model. Process noise estimates are tuned to minimize 
+magnitude and correlation in the residual. Measurement noise is provided in real time by the GNSS for linear velocity measurements. 
+Measurement noise for yaw rate and longitudinal acceleration provided by the IMU are set to manufacturer's estimates.
+States tracked are vehicle frame velocities, yaw rate and angle, longitudinal acceleration, 
+as well as yaw rate and longitudinal acceleration biases.
+"""
 class EKFfcn:
     
     # ---------------------------------------------------------------------------
