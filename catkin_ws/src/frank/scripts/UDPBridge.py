@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""
+Script used for co-simulation with Matlab/Simulink
+"""
 import socket
 import rospy
 import struct
