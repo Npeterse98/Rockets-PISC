@@ -1,3 +1,0 @@
-sudo mount /dev/sda1 /mnt/usb
-SUDO_PASSWORD = "qwer"
-echo "SUDO_PASSWORD" | sudo -S command
