@@ -1,7 +1,0 @@
-read -p "Enter run name: " runname
-rostopic echo -p /RecieverInput/Encoders > $runname"ENC".csv &
-rostopic echo -p /imu/data > $runname"IMU".csv &
-rostopic echo -p /imu/data_raw > $runname"RAW".csv &
-rostopic echo -p /ublox/fix > $runname"POSE".csv &
-rostopic echo -p /ublox/fix_velocity > $runname"VEL".csv &
-
