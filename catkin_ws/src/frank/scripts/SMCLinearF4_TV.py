@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-SMCLinear.py
-
-Sliding-mode steering controller (SMC) node.
+This node executes all sliding mode control logic. It recieves vehicle state information from /ekf_topic, IMU yaw angle from 
+/YawAngle, and steering angle measurement sent from the arduino via /steerangle. The controller outputs a left/right wheel force bias
+in N, before conversion to microseconds using tv_bias_gain. Steering command is output in rad, before conversion to microseconds attained 
+through a steering sweep calibration test.
 """
 
 import math
