@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""
+Facilitates serial communication between arduino and raspberry pi. Collects string containing driver commands and encoder signals
+and publishes to /RecieverInput/Encoders
+"""
 import serial
 import rospy
 
