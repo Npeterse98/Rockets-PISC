@@ -1,15 +1,7 @@
 #!/usr/bin/env python3
 """
-imu_yaw_unwrap_node.py
-
-Subscribes to a Microstrain 3DM-GX5 AHRS IMU (sensor_msgs/Imu) quaternion
-orientation, converts it to roll/pitch/yaw Euler angles, unwraps the yaw
-(Z) angle so it doesn't jump between -pi and +pi, and publishes the
-continuous yaw angle on /YawAngle.
-
-Assumes the Microstrain driver (microstrain_inertial_driver) is publishing
-on /imu/data. Adjust IMU_TOPIC below if your setup differs (e.g. a
-namespace prefix like /gx5/imu/data).
+Extracts yaw angle from IMU topic /imu/data and publishes it to topic /YawAngle for individual recording
+and use in SMC controller
 """
 
 import rospy
