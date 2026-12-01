@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
-gnss_imu_signal_list_node.py
-
-
+This node collects measurements from the IMU and GNSS, and calls EKFfcn.py for state estimates. The script then
+publishes state estimates to /ekf_output
 """
 
 import math
