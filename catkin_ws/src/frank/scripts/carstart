@@ -1,5 +1,8 @@
 #!/bin/bash
-
+"""
+Bash script responsible for launching all python scripts in the correct order. Comment out SMCLinearF4_TV.py for manual control of the 
+vehicle steering, while still enabling vehicle state estimation and recording.
+"""
 cleanup() {
     echo "Stopping all processes..."
     kill $(jobs -p) 2>/dev/null
